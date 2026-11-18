@@ -1,0 +1,40 @@
+name: micro_slide
+description: Smart microscope slide capture, personal library and spaced-repetition study app.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  google_fonts: ^6.2.1
+  provider: ^6.1.2
+  camera: ^0.11.0+2
+  sensors_plus: ^6.1.0
+  sqflite: ^2.4.1
+  path_provider: ^2.1.5
+  path: ^1.9.0
+  shared_preferences: ^2.3.3
+  image: ^4.3.0
+  uuid: ^4.5.1
+  intl: any
+  qr_flutter: ^4.1.0
+  mobile_scanner: ^6.0.2
+  share_plus: ^10.1.2
+  http: ^1.2.2
+  flutter_local_notifications: ^18.0.1
+  timezone: ^0.10.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/images/

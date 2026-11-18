@@ -1,0 +1,44 @@
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum UserMode { student, resident }
+
+class AppSettings extends ChangeNotifier {
+  AppSettings._(this._p);
+  final SharedPreferences _p;
+
+  static Future<AppSettings> load() async =>
+      AppSettings._(await SharedPreferences.getInstance());
+
+  UserMode get userMode =>
+      _p.getString('userMode') == 'resident' ? UserMode.resident : UserMode.student;
+  String get aiEndpoint => _p.getString('aiEndpoint') ?? '';
+  String get aiToken => _p.getString('aiToken') ?? '';
+  bool get remindersEnabled => _p.getBool('remindersEnabled') ?? false;
+  int get reminderHour => _p.getInt('reminderHour') ?? 20;
+  int get reminderMinute => _p.getInt('reminderMinute') ?? 0;
+
+  /// Auto-capture: minimum Laplacian variance considered "sharp enough".
+  /// Needs calibrating per microscope/phone (see README).
+  double get minSharpness => _p.getDouble('minSharpness') ?? 30;
+
+  /// Auto-capture: how long the image must stay sharp and steady.
+  double get holdSeconds => _p.getDouble('holdSeconds') ?? 1.2;
+
+  Future<void> _set(Future<bool> write) async {
+    await write;
+    notifyListeners();
+  }
+
+  Future<void> setUserMode(UserMode m) => _set(_p.setString('userMode', m.name));
+  Future<void> setAiEndpoint(String v) => _set(_p.setString('aiEndpoint', v.trim()));
+  Future<void> setAiToken(String v) => _set(_p.setString('aiToken', v.trim()));
+  Future<void> setRemindersEnabled(bool v) => _set(_p.setBool('remindersEnabled', v));
+  Future<void> setReminderTime(int h, int m) async {
+    await _p.setInt('reminderHour', h);
+    await _set(_p.setInt('reminderMinute', m));
+  }
+
+  Future<void> setMinSharpness(double v) => _set(_p.setDouble('minSharpness', v));
+  Future<void> setHoldSeconds(double v) => _set(_p.setDouble('holdSeconds', v));
+}

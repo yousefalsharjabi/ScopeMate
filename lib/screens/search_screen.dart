@@ -1,0 +1,259 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../models/slide.dart';
+import '../models/taxonomy.dart';
+import '../services/slide_qr.dart';
+import '../services/slide_store.dart';
+import '../widgets/common.dart';
+import '../widgets/slide_image.dart';
+import 'scanner_screen.dart';
+import 'slide_detail_screen.dart';
+
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key});
+
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  final _ctrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  void _open(Slide s) => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => SlideDetailScreen(slideId: s.id)),
+      );
+
+  Future<void> _scan() async {
+    final raw = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const ScannerScreen()),
+    );
+    if (raw == null || !mounted) return;
+
+    final incoming = SlideQr.decode(raw);
+    if (incoming == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('هذا ليس رمز QR تابعًا للتطبيق')));
+      return;
+    }
+    final store = context.read<SlideStore>();
+    final local = store.byImageId(incoming.imageId);
+    if (local != null) {
+      setState(() => _ctrl.text = local.imageId);
+      _open(local);
+      return;
+    }
+
+    final import = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('استيراد ${incoming.imageId}؟'),
+        content: Text(
+          'هذه الشريحة غير موجودة في مكتبتك.\n\n'
+          '${incoming.diagnosis.isEmpty ? '' : 'التشخيص: ${incoming.diagnosis}\n'}'
+          '${incoming.organName.isEmpty ? '' : 'العضو: ${incoming.organName}\n'}'
+          '\nسيتم استيراد المعلومات فقط، فملف الصورة غير موجود داخل رمز QR.',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('إلغاء')),
+          FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('استيراد المعلومات')),
+        ],
+      ),
+    );
+    if (import == true) {
+      await store.save(incoming);
+      if (!mounted) return;
+      setState(() => _ctrl.text = incoming.imageId);
+      _open(incoming);
+    }
+  }
+
+  /// Most frequent diagnoses/organs in the library, as one-tap suggestions.
+  List<String> _suggestions(List<Slide> all) {
+    final counts = <String, int>{};
+    for (final s in all) {
+      for (final v in [s.diagnosis, s.organName]) {
+        final t = v.trim();
+        if (t.isNotEmpty) counts[t] = (counts[t] ?? 0) + 1;
+      }
+    }
+    final keys = counts.keys.toList()
+      ..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return keys.take(10).toList();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = context.watch<SlideStore>();
+    final query = _ctrl.text.trim();
+    final matches = store.search(query);
+    final related = store.related(matches);
+    final t = Theme.of(context).textTheme;
+
+    Widget body;
+    if (query.isEmpty) {
+      final sug = _suggestions(store.slides);
+      body = sug.isEmpty
+          ? const EmptyState(
+              icon: Icons.manage_search,
+              title: 'ابحث في مكتبتك',
+              message:
+                  'بعد إضافة شرائح ستجد هنا بحثًا سريعًا بالمرض أو التشخيص أو رقم الصورة أو رمز QR.',
+            )
+          : ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Text('اقتراحات من مكتبتك',
+                    style: t.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final s in sug)
+                      ActionChip(
+                        label: Text(s),
+                        onPressed: () => setState(() => _ctrl.text = s),
+                      ),
+                  ],
+                ),
+              ],
+            );
+    } else if (matches.isEmpty) {
+      body = const EmptyState(
+        icon: Icons.search_off,
+        title: 'لا توجد نتائج',
+        message: 'جرّب كلمة أخرى، أو ابحث برقم الصورة (Image ID).',
+      );
+    } else {
+      body = ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+        children: [
+          _header('النتائج (${matches.length})'),
+          for (final s in matches) _tile(s),
+          if (related.isNotEmpty) ...[
+            _header('شرائح ذات صلة (${related.length})'),
+            for (final s in related) _tile(s),
+          ],
+        ],
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: const Text('البحث المتقدم')),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _ctrl,
+                    onChanged: (_) => setState(() {}),
+                    textInputAction: TextInputAction.search,
+                    decoration: fieldDecoration(
+                      context,
+                      'ابحث بالمرض أو التشخيص أو Image ID',
+                      icon: Icons.search,
+                      suffix: _ctrl.text.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.clear),
+                              onPressed: () => setState(_ctrl.clear),
+                            ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton.filledTonal(
+                  onPressed: _scan,
+                  tooltip: 'مسح رمز QR',
+                  iconSize: 26,
+                  padding: const EdgeInsets.all(14),
+                  icon: const Icon(Icons.qr_code_scanner),
+                ),
+              ],
+            ),
+          ),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  Widget _header(String text) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+        child: Text(text,
+            style: Theme.of(context)
+                .textTheme
+                .titleSmall
+                ?.copyWith(fontWeight: FontWeight.w700)),
+      );
+
+  Widget _tile(Slide s) {
+    final sub = <String>[
+      if (s.organName.isNotEmpty) s.organName,
+      if (s.systemName.isNotEmpty) displaySystem(s.systemName),
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: AppCard(
+        padding: const EdgeInsets.all(10),
+        onTap: () => _open(s),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: SizedBox(
+                width: 68,
+                height: 68,
+                child: SlideImage(s.imagePath, cacheWidth: 240),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(s.diagnosis.isEmpty ? 'بدون تشخيص' : s.diagnosis,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(s.imageId,
+                      textDirection: TextDirection.ltr,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.outline)),
+                  if (sub.isNotEmpty)
+                    Text(sub,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.bodySmall),
+                ],
+              ),
+            ),
+            if (s.inMemory)
+              const Icon(Icons.psychology, color: Colors.amber, size: 20),
+            const Icon(Icons.chevron_left),
+          ],
+        ),
+      ),
+    );
+  }
+}
