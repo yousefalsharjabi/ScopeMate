@@ -38,7 +38,7 @@ class MicroSlideApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'شرائحي المجهرية',
+      title: 'ScopeMate',
       debugShowCheckedModeBanner: false,
       // Arabic-only app: forcing the locale gives RTL layout everywhere.
       locale: const Locale('ar'),

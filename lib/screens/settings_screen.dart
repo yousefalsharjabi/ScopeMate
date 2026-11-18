@@ -226,7 +226,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SectionTitle('عن التطبيق', icon: Icons.info_outline),
                 const SizedBox(height: 10),
                 Text(
-                  'شرائحي المجهرية — تصوير الشرائح وتنظيمها ومراجعتها. '
+                  'ScopeMate — تصوير الشرائح وتنظيمها ومراجعتها. '
                   'اقتراحات الذكاء الاصطناعي للدراسة فقط وليست تشخيصًا طبيًا.',
                   style: t.bodyMedium?.copyWith(height: 1.6),
                 ),
