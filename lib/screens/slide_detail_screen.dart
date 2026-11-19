@@ -9,6 +9,7 @@ import '../models/taxonomy.dart';
 import '../services/ai_service.dart';
 import '../services/settings.dart';
 import '../services/slide_store.dart';
+import '../widgets/cloud_actions.dart';
 import '../widgets/common.dart';
 import '../widgets/slide_image.dart';
 import 'qr_screen.dart';
@@ -128,6 +129,35 @@ class _SlideDetailScreenState extends State<SlideDetailScreen> {
             foregroundColor: Colors.white,
             title: Text(slide.imageId, textDirection: TextDirection.ltr),
             actions: [
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.cloud_outlined),
+                tooltip: 'السحابة',
+                onSelected: (v) {
+                  if (v == 'up') {
+                    CloudActions.upload(context, slide);
+                  } else {
+                    CloudActions.remove(context, slide);
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'up',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.cloud_upload_outlined),
+                      title: Text('رفع إلى السحابة'),
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'del',
+                    child: ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.cloud_off_outlined),
+                      title: Text('حذف من السحابة'),
+                    ),
+                  ),
+                ],
+              ),
               IconButton(
                 icon: const Icon(Icons.qr_code_2),
                 tooltip: 'رمز QR',

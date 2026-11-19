@@ -1,7 +1,8 @@
 import 'dart:io';
+import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
-import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
@@ -18,6 +19,15 @@ class SlideStore extends ChangeNotifier {
 
   Future<void> load() async {
     _slides = await AppDb.all();
+    // One-time upgrade: your own slides numbered with the old per-phone counter
+    // (MS-261118-001) get a globally unique ID. Slides that only carry info
+    // imported from someone else's QR (no image) keep the ID they came with.
+    for (final s in _slides) {
+      if (s.imagePath.isNotEmpty && _legacyId.hasMatch(s.imageId)) {
+        s.imageId = nextImageId();
+        await AppDb.upsert(s);
+      }
+    }
     notifyListeners();
   }
 
@@ -31,14 +41,26 @@ class SlideStore extends ChangeNotifier {
       s.id != exceptId &&
       s.imageId.toLowerCase() == imageId.trim().toLowerCase());
 
+  // Image IDs look like MS-7K3QX-9PD2M: 10 random characters from a 31-symbol
+  // alphabet without look-alikes (no 0/O, 1/I/L). That is ~8e14 combinations, so
+  // two phones will never realistically generate the same ID, and the server
+  // also refuses a second upload under an existing ID.
+  static const _idAlphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
+  static final _legacyId = RegExp(r'^MS-\d{6}-\d{3}$'); // old per-phone counter
+
+  String _randomImageId() {
+    final r = Random.secure();
+    String part() => List.generate(
+        5, (_) => _idAlphabet[r.nextInt(_idAlphabet.length)]).join();
+    return 'MS-${part()}-${part()}';
+  }
+
   String nextImageId() {
-    final prefix = 'MS-${DateFormat('yyMMdd').format(DateTime.now())}-';
-    var n = _slides.length + 1;
-    String candidate() => '$prefix${n.toString().padLeft(3, '0')}';
-    while (imageIdExists(candidate())) {
-      n++;
+    var id = _randomImageId();
+    while (imageIdExists(id)) {
+      id = _randomImageId();
     }
-    return candidate();
+    return id;
   }
 
   /// Copies a captured photo into the app's private storage.
@@ -49,6 +71,23 @@ class SlideStore extends ChangeNotifier {
     final dest = p.join(slidesDir.path, '$id.jpg');
     await File(srcPath).copy(dest);
     return dest;
+  }
+
+  /// Saves downloaded image bytes into the app's private storage.
+  Future<String> persistBytes(Uint8List bytes, String id) async {
+    final dir = await getApplicationDocumentsDirectory();
+    final slidesDir = Directory(p.join(dir.path, 'slides'));
+    if (!slidesDir.existsSync()) slidesDir.createSync(recursive: true);
+    final dest = p.join(slidesDir.path, '$id.jpg');
+    await File(dest).writeAsBytes(bytes, flush: true);
+    return dest;
+  }
+
+  /// Adds a slide downloaded from the online library (image + info).
+  Future<Slide> importFromCloud(Slide s, Uint8List imageBytes) async {
+    s.imagePath = await persistBytes(imageBytes, s.id);
+    await save(s);
+    return s;
   }
 
   Future<void> save(Slide s) async {

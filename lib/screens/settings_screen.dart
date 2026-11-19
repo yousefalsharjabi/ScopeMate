@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../config.dart';
 import '../services/notifications.dart';
 import '../services/settings.dart';
 import '../widgets/common.dart';
@@ -15,13 +16,14 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   late final TextEditingController _endpoint;
   late final TextEditingController _token;
+  bool _advanced = false;
 
   @override
   void initState() {
     super.initState();
     final s = context.read<AppSettings>();
-    _endpoint = TextEditingController(text: s.aiEndpoint);
-    _token = TextEditingController(text: s.aiToken);
+    _endpoint = TextEditingController(text: s.aiEndpointCustom);
+    _token = TextEditingController(text: s.aiTokenCustom);
   }
 
   @override
@@ -189,32 +191,71 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const SectionTitle('خادم الذكاء الاصطناعي',
-                    icon: Icons.auto_awesome),
-                const SizedBox(height: 14),
-                TextField(
-                  controller: _endpoint,
-                  keyboardType: TextInputType.url,
-                  textDirection: TextDirection.ltr,
-                  decoration: fieldDecoration(context, 'عنوان الخادم',
-                      hint: 'https://your-server.example.com/analyze',
-                      icon: Icons.link),
-                  onChanged: s.setAiEndpoint,
-                ),
+                const SectionTitle('الذكاء الاصطناعي والمكتبة السحابية',
+                    icon: Icons.cloud_outlined),
                 const SizedBox(height: 12),
-                TextField(
-                  controller: _token,
-                  obscureText: true,
-                  textDirection: TextDirection.ltr,
-                  decoration: fieldDecoration(context, 'رمز الوصول (اختياري)',
-                      icon: Icons.key),
-                  onChanged: s.setAiToken,
+                if (s.serverBase == null)
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(Icons.warning_amber_rounded, color: cs.error),
+                      const SizedBox(width: 8),
+                      const Expanded(
+                        child: Text(
+                            'لم يُضبط عنوان الخادم. افتح الإعدادات المتقدمة وأدخله.'),
+                      ),
+                    ],
+                  )
+                else
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.check_circle, color: Colors.green),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(s.aiEndpointCustom.trim().isEmpty
+                            ? 'جاهز للاستخدام مباشرة، لا تحتاج إلى إدخال أي عنوان أو رمز.'
+                            : 'يستخدم التطبيق الخادم الذي أدخلته في الإعدادات المتقدمة.'),
+                      ),
+                    ],
+                  ),
+                const SizedBox(height: 8),
+                TextButton.icon(
+                  onPressed: () => setState(() => _advanced = !_advanced),
+                  icon: Icon(_advanced ? Icons.expand_less : Icons.expand_more),
+                  label: const Text('إعدادات متقدمة'),
                 ),
-                const SizedBox(height: 10),
-                Text(
-                  'مفتاح الذكاء الاصطناعي يُحفظ على الخادم فقط، ولا يوضع داخل التطبيق أبدًا.',
-                  style: t.bodySmall?.copyWith(color: cs.outline),
-                ),
+                if (_advanced) ...[
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: _endpoint,
+                    keyboardType: TextInputType.url,
+                    textDirection: TextDirection.ltr,
+                    decoration: fieldDecoration(context, 'عنوان خادم مخصص',
+                        hint: kDefaultServer.isEmpty
+                            ? 'https://xxxx.workers.dev'
+                            : kDefaultServer,
+                        icon: Icons.link),
+                    onChanged: s.setAiEndpoint,
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _token,
+                    obscureText: true,
+                    textDirection: TextDirection.ltr,
+                    decoration: fieldDecoration(
+                        context, 'رمز وصول مخصص (اختياري)',
+                        icon: Icons.key),
+                    onChanged: s.setAiToken,
+                  ),
+                  const SizedBox(height: 10),
+                  Text(
+                    'اترك الحقلين فارغين لاستخدام الخادم المدمج في التطبيق. '
+                    'كلمة مرور رفع الشرائح تُطلب منك عند الرفع ولا تُحفظ في التطبيق. '
+                    'مفاتيح الخدمة تُحفظ على الخادم فقط.',
+                    style: t.bodySmall?.copyWith(color: cs.outline),
+                  ),
+                ],
               ],
             ),
           ),
@@ -226,7 +267,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SectionTitle('عن التطبيق', icon: Icons.info_outline),
                 const SizedBox(height: 10),
                 Text(
-                  'ScopeMate — تصوير الشرائح وتنظيمها ومراجعتها. '
+                  'شرائحي المجهرية — تصوير الشرائح وتنظيمها ومراجعتها. '
                   'اقتراحات الذكاء الاصطناعي للدراسة فقط وليست تشخيصًا طبيًا.',
                   style: t.bodyMedium?.copyWith(height: 1.6),
                 ),

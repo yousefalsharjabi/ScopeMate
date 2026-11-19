@@ -3,8 +3,10 @@ import 'package:provider/provider.dart';
 
 import '../models/slide.dart';
 import '../models/taxonomy.dart';
+import '../services/settings.dart';
 import '../services/slide_qr.dart';
 import '../services/slide_store.dart';
+import '../widgets/cloud_actions.dart';
 import '../widgets/common.dart';
 import '../widgets/slide_image.dart';
 import 'scanner_screen.dart';
@@ -38,12 +40,13 @@ class _SearchScreenState extends State<SearchScreen> {
     );
     if (raw == null || !mounted) return;
 
-    final incoming = SlideQr.decode(raw);
-    if (incoming == null) {
+    final payload = SlideQr.parse(raw);
+    if (payload == null) {
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('هذا ليس رمز QR تابعًا للتطبيق')));
       return;
     }
+    final incoming = payload.slide;
     final store = context.read<SlideStore>();
     final local = store.byImageId(incoming.imageId);
     if (local != null) {
@@ -52,15 +55,36 @@ class _SearchScreenState extends State<SearchScreen> {
       return;
     }
 
+    // Not in the library yet: try the online library first (image + info).
+    // An address that comes from a scanned code must be HTTPS.
+    var qrBase = payload.cloudBase == null ? null : serverBaseOf(payload.cloudBase!);
+    if (qrBase != null && !qrBase.startsWith('https://')) qrBase = null;
+    final base = qrBase ?? context.read<AppSettings>().serverBase;
+
+    String? cloudError;
+    if (base != null) {
+      final (slide, err) = await CloudActions.download(context,
+          base: base, imageId: incoming.imageId);
+      if (!mounted) return;
+      if (slide != null) {
+        setState(() => _ctrl.text = slide.imageId);
+        _open(slide);
+        return;
+      }
+      cloudError = err?.message;
+    }
+
+    // Fallback: import the information carried inside the code.
     final import = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text('استيراد ${incoming.imageId}؟'),
         content: Text(
+          '${cloudError == null ? '' : 'تعذّر تنزيل الصورة من السحابة: $cloudError\n\n'}'
           'هذه الشريحة غير موجودة في مكتبتك.\n\n'
           '${incoming.diagnosis.isEmpty ? '' : 'التشخيص: ${incoming.diagnosis}\n'}'
           '${incoming.organName.isEmpty ? '' : 'العضو: ${incoming.organName}\n'}'
-          '\nسيتم استيراد المعلومات فقط، فملف الصورة غير موجود داخل رمز QR.',
+          '\nسيتم استيراد المعلومات فقط بدون الصورة.',
         ),
         actions: [
           TextButton(
@@ -80,6 +104,49 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  /// Looks the Image ID up in the online library and adds the slide locally.
+  Future<void> _downloadById(String base, String imageId) async {
+    final (slide, err) =
+        await CloudActions.download(context, base: base, imageId: imageId);
+    if (!mounted) return;
+    if (slide != null) {
+      _open(slide);
+    } else if (err != null) {
+      CloudActions.snack(context, err.message);
+    }
+  }
+
+  Widget _cloudCard(String base, String query) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 6, bottom: 4),
+      child: AppCard(
+        color: cs.primaryContainer.withValues(alpha: 0.5),
+        onTap: () => _downloadById(base, query),
+        child: Row(
+          children: [
+            Icon(Icons.cloud_download_outlined, color: cs.primary),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('تنزيل من المكتبة السحابية',
+                      style: TextStyle(fontWeight: FontWeight.w700)),
+                  Text(
+                    'يبحث في السحابة برقم الصورة (Image ID): $query',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_left),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// Most frequent diagnoses/organs in the library, as one-tap suggestions.
   List<String> _suggestions(List<Slide> all) {
     final counts = <String, int>{};
@@ -97,6 +164,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     final store = context.watch<SlideStore>();
+    final base = context.watch<AppSettings>().serverBase;
     final query = _ctrl.text.trim();
     final matches = store.search(query);
     final related = store.related(matches);
@@ -132,15 +200,26 @@ class _SearchScreenState extends State<SearchScreen> {
               ],
             );
     } else if (matches.isEmpty) {
-      body = const EmptyState(
+      body = EmptyState(
         icon: Icons.search_off,
-        title: 'لا توجد نتائج',
-        message: 'جرّب كلمة أخرى، أو ابحث برقم الصورة (Image ID).',
+        title: 'لا توجد نتائج في مكتبتك',
+        message: base == null
+            ? 'جرّب كلمة أخرى، أو ابحث برقم الصورة (Image ID).'
+            : 'جرّب كلمة أخرى. وإن كانت الشريحة مرفوعة في السحابة فاكتب رقمها '
+                '(Image ID) كاملًا ثم اضغط تنزيل.',
+        action: base == null
+            ? null
+            : FilledButton.icon(
+                onPressed: () => _downloadById(base, query),
+                icon: const Icon(Icons.cloud_download_outlined),
+                label: const Text('تنزيل من السحابة'),
+              ),
       );
     } else {
       body = ListView(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
         children: [
+          if (base != null) _cloudCard(base, query),
           _header('النتائج (${matches.length})'),
           for (final s in matches) _tile(s),
           if (related.isNotEmpty) ...[

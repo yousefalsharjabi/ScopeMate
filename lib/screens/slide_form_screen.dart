@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 
@@ -149,7 +150,6 @@ class _SlideFormScreenState extends State<SlideFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final store = context.read<SlideStore>();
     final imagePath = _existing?.imagePath ?? widget.imagePath!;
     const gap = SizedBox(height: 14);
 
@@ -178,20 +178,28 @@ class _SlideFormScreenState extends State<SlideFormScreen> {
               ),
             ),
             _section('التعريف', Icons.badge_outlined, [
+              // The Image ID is generated automatically and is unique on every
+              // phone, so it cannot be edited (it can be copied).
               TextFormField(
                 controller: _imageId,
+                readOnly: true,
                 textDirection: TextDirection.ltr,
-                decoration: fieldDecoration(context, 'رقم الصورة (Image ID)',
-                    icon: Icons.tag),
-                validator: (v) {
-                  if (v == null || v.trim().isEmpty) {
-                    return 'رقم الصورة مطلوب';
-                  }
-                  if (store.imageIdExists(v, exceptId: _existing?.id)) {
-                    return 'رقم الصورة مستخدم من قبل';
-                  }
-                  return null;
-                },
+                decoration: fieldDecoration(
+                  context,
+                  'رقم الصورة (Image ID)',
+                  icon: Icons.tag,
+                  suffix: IconButton(
+                    icon: const Icon(Icons.copy),
+                    tooltip: 'نسخ الرقم',
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: _imageId.text));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('تم نسخ رقم الصورة')));
+                    },
+                  ),
+                ).copyWith(
+                  helperText: 'يُنشأ تلقائيًا، وهو فريد ولا يمكن تغييره أو تكراره',
+                ),
               ),
             ]),
             _section('التصنيف', Icons.account_tree_outlined, [

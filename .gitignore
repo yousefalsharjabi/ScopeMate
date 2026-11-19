@@ -43,3 +43,40 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+
+# =================================
+# SECURITY - API KEYS & SECRETS
+# =================================
+
+.env
+.env.*
+!.env.example
+
+secrets/
+*.secret
+*.secrets
+credentials.json
+service-account.json
+
+# Gemini and Cloudflare credentials
+.gemini/
+.cloudflare/
+wrangler.local.toml
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+key.properties
+
+# Local configuration
+local.properties
+
+# Backup files that may contain secrets
+*.bak
+*.backup
+*.old

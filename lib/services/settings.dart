@@ -1,6 +1,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config.dart';
+import 'server_url.dart' as url;
+
+String? serverBaseOf(String raw) => url.serverBase(raw);
+
 enum UserMode { student, resident }
 
 class AppSettings extends ChangeNotifier {
@@ -12,8 +17,19 @@ class AppSettings extends ChangeNotifier {
 
   UserMode get userMode =>
       _p.getString('userMode') == 'resident' ? UserMode.resident : UserMode.student;
-  String get aiEndpoint => _p.getString('aiEndpoint') ?? '';
-  String get aiToken => _p.getString('aiToken') ?? '';
+  /// What the user typed in Settings -> Advanced (empty = use the built-in one).
+  String get aiEndpointCustom => _p.getString('aiEndpoint') ?? '';
+  String get aiTokenCustom => _p.getString('aiToken') ?? '';
+
+  /// Effective values: the user's own if set, otherwise the built-in defaults.
+  String get aiEndpoint =>
+      aiEndpointCustom.trim().isNotEmpty ? aiEndpointCustom : kDefaultServer;
+  String get aiToken =>
+      aiTokenCustom.trim().isNotEmpty ? aiTokenCustom : kDefaultAiToken;
+
+  /// Clean server address (https://xxx.workers.dev) used for AI and the online
+  /// library, or null if none was entered.
+  String? get serverBase => serverBaseOf(aiEndpoint);
   bool get remindersEnabled => _p.getBool('remindersEnabled') ?? false;
   int get reminderHour => _p.getInt('reminderHour') ?? 20;
   int get reminderMinute => _p.getInt('reminderMinute') ?? 0;

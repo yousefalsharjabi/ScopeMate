@@ -5,16 +5,27 @@ import 'package:uuid/uuid.dart';
 
 import '../models/slide.dart';
 
+/// What a scanned QR code contains.
+class QrPayload {
+  QrPayload(this.slide, this.cloudBase);
+
+  /// Unsaved, image-less slide built from the info inside the code.
+  final Slide slide;
+
+  /// Address of the online library the slide was shared from (if any).
+  final String? cloudBase;
+}
+
 /// QR payload = "MSL1:" + base64url(gzip(json)).
-/// It carries the slide's INFORMATION only (not the image file): a QR code
-/// holds at most ~3 KB. Scanning on the same phone opens the slide; scanning on
-/// another phone imports the info. Sharing the image itself needs a backend
-/// (see README) or the share button, which sends the image file.
+/// The code carries the slide's INFORMATION plus (optionally) the address of
+/// your online library. A QR cannot hold an image, so on another phone the app
+/// first tries to download image + info from the library by Image ID, and only
+/// falls back to importing the info if the slide was never uploaded.
 class SlideQr {
   static const prefix = 'MSL1:';
   static const _maxChars = 2200; // stay well inside QR v40 capacity
 
-  static String encode(Slide s) {
+  static String encode(Slide s, {String? cloudBase}) {
     String build(int descLimit) {
       final desc = s.description.length > descLimit
           ? s.description.substring(0, descLimit)
@@ -29,6 +40,7 @@ class SlideQr {
         'l': s.lightingLevel,
         'm': s.magnification,
         'lec': s.lecture,
+        if (cloudBase != null && cloudBase.isNotEmpty) 'u': cloudBase,
       };
       return prefix + base64Url.encode(gzip.encode(utf8.encode(jsonEncode(m))));
     }
@@ -41,14 +53,14 @@ class SlideQr {
     return out;
   }
 
-  /// Returns a new (unsaved, image-less) Slide, or null if [raw] isn't ours.
-  static Slide? decode(String raw) {
+  /// Returns null if [raw] isn't one of our codes.
+  static QrPayload? parse(String raw) {
     if (!raw.startsWith(prefix)) return null;
     try {
       final bytes = gzip.decode(base64Url.decode(raw.substring(prefix.length)));
       final m = jsonDecode(utf8.decode(bytes)) as Map<String, dynamic>;
       String s(String k) => (m[k] as String?) ?? '';
-      return Slide(
+      final slide = Slide(
         id: const Uuid().v4(),
         imageId: s('i'),
         imagePath: '',
@@ -61,8 +73,13 @@ class SlideQr {
         lightingLevel: (m['l'] as num?)?.toInt() ?? 50,
         magnification: s('m'),
       );
+      final u = s('u');
+      return QrPayload(slide, u.isEmpty ? null : u);
     } catch (_) {
       return null;
     }
   }
+
+  /// Slide only (kept for older call sites).
+  static Slide? decode(String raw) => parse(raw)?.slide;
 }

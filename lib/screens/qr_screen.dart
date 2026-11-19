@@ -8,8 +8,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 
+import 'package:provider/provider.dart';
+
 import '../models/slide.dart';
+import '../services/settings.dart';
 import '../services/slide_qr.dart';
+import '../widgets/cloud_actions.dart';
 import '../widgets/common.dart';
 
 class QrScreen extends StatefulWidget {
@@ -53,6 +57,7 @@ class _QrScreenState extends State<QrScreen> {
   Widget build(BuildContext context) {
     final s = widget.slide;
     final cs = Theme.of(context).colorScheme;
+    final base = context.watch<AppSettings>().serverBase;
     return Scaffold(
       appBar: AppBar(title: const Text('رمز QR للشريحة')),
       body: ListView(
@@ -78,7 +83,7 @@ class _QrScreenState extends State<QrScreen> {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     QrImageView(
-                      data: SlideQr.encode(s),
+                      data: SlideQr.encode(s, cloudBase: base),
                       size: 250,
                       backgroundColor: Colors.white,
                       errorCorrectionLevel: QrErrorCorrectLevel.L,
@@ -105,19 +110,31 @@ class _QrScreenState extends State<QrScreen> {
               children: [
                 Icon(Icons.info_outline, color: cs.primary),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'عند المسح على هاتفك تُفتح الشريحة مباشرة، وعلى هاتف آخر تُستورد '
-                    'معلوماتها. ملف الصورة نفسه لا يتّسع له الرمز — استخدم زر المشاركة '
-                    'لإرسال الصورة مع الرمز.',
-                    style: TextStyle(height: 1.6),
+                    base == null
+                        ? 'عند المسح على هاتفك تُفتح الشريحة مباشرة، وعلى هاتف آخر تُستورد '
+                            'معلوماتها فقط، لأن الصورة لا تتّسع في الرمز. لتنزيل الصورة أيضًا '
+                            'أدخل عنوان الخادم في الإعدادات ثم ارفع الشريحة إلى السحابة.'
+                        : 'ارفع الشريحة إلى السحابة ليتمكّن أي شخص لديه التطبيق من مسح '
+                            'الرمز وتنزيل الصورة مع كل معلوماتها. إن لم تُرفع فسيحصل على '
+                            'المعلومات فقط.',
+                    style: const TextStyle(height: 1.6),
                   ),
                 ),
               ],
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
+          if (base != null) ...[
+            FilledButton.icon(
+              onPressed: () => CloudActions.upload(context, s),
+              icon: const Icon(Icons.cloud_upload_outlined),
+              label: const Text('رفع إلى السحابة'),
+            ),
+            const SizedBox(height: 10),
+          ],
+          OutlinedButton.icon(
             onPressed: _share,
             icon: const Icon(Icons.share),
             label: const Text('مشاركة الرمز والصورة'),
