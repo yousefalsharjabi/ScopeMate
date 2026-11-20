@@ -4,6 +4,7 @@ import 'dart:math' as math;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
@@ -211,6 +212,59 @@ class _CaptureScreenState extends State<CaptureScreen>
     }
   }
 
+  Future<void> _pickFromGallery() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final c = _controller;
+      if (c != null && c.value.isStreamingImages) {
+        await c.stopImageStream();
+      }
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 2400,
+        maxHeight: 2400,
+        imageQuality: 95,
+      );
+      if (picked == null) {
+        await _startStream();
+        return;
+      }
+
+      if (!mounted) return;
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => SlideFormScreen(
+            imagePath: picked.path,
+            lightingLevel: 50,
+          ),
+        ),
+      );
+      if (saved == true) {
+        _saved++;
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم حفظ الشريحة')),
+          );
+        }
+      }
+      await _startStream();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر اختيار الصورة: $e')),
+        );
+      }
+      try {
+        await _startStream();
+      } catch (_) {}
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _focusAt(Offset pos, Size size) async {
     final c = _controller;
     if (c == null) return;
@@ -307,6 +361,11 @@ class _CaptureScreenState extends State<CaptureScreen>
             color: Colors.white, fontSize: 18, fontWeight: FontWeight.w700),
         actions: [
           IconButton(
+            icon: const Icon(Icons.photo_library_outlined),
+            tooltip: 'اختيار من المعرض',
+            onPressed: _busy ? null : _pickFromGallery,
+          ),
+          IconButton(
               icon: const Icon(Icons.tune),
               tooltip: 'ضبط الالتقاط التلقائي',
               onPressed: _showTune),
@@ -316,9 +375,23 @@ class _CaptureScreenState extends State<CaptureScreen>
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Text('خطأ في الكاميرا:\n$_error',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white)),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.videocam_off_outlined,
+                        size: 64, color: Colors.white54),
+                    const SizedBox(height: 16),
+                    Text('خطأ في الكاميرا:\n$_error',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white)),
+                    const SizedBox(height: 24),
+                    FilledButton.icon(
+                      onPressed: _busy ? null : _pickFromGallery,
+                      icon: const Icon(Icons.photo_library),
+                      label: const Text('اختيار شريحة من المعرض'),
+                    ),
+                  ],
+                ),
               ),
             )
           : !ready
@@ -549,6 +622,12 @@ class _CaptureScreenState extends State<CaptureScreen>
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
+                _toggle(
+                  icon: Icons.photo_library_outlined,
+                  label: 'المعرض',
+                  active: false,
+                  onTap: _busy ? () {} : _pickFromGallery,
+                ),
                 _toggle(
                   icon: Icons.auto_mode,
                   label: 'تلقائي',
