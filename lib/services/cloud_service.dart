@@ -60,7 +60,7 @@ class CloudService {
       case 400:
         if (err.contains('id format')) {
           return CloudException(
-              'صيغة رقم الصورة غير مدعومة للرفع. أعد تشغيل التطبيق ليُحدَّث الرقم تلقائيًا ثم حاول مجددًا.',
+              'صيغة رقم الصورة غير مدعومة للرفع. تأكد من صحة الرقم ثم حاول مجددًا.',
               status: code);
         }
         break;

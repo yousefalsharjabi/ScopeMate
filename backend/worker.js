@@ -18,10 +18,8 @@ const DEFAULT_MODEL = 'gemini-3.1-flash-lite';
 const MAX_IMAGE_B64 = 6_000_000; // ~4.5 MB of image per slide (library)
 const MAX_AI_IMAGE_B64 = 1_500_000; // ~1.1 MB per AI analysis (the app sends far less)
 
-// Image IDs created by the app: MS- + 5 + 5 random characters from a 31-symbol
-// alphabet (no 0/O, 1/I/L). Uploads must use this format, so every ID in the
-// library comes from the app's generator and cannot be a hand-typed duplicate.
-const ID_FORMAT = /^MS-[2-9A-HJKMNP-Z]{5}-[2-9A-HJKMNP-Z]{5}$/;
+// Image IDs: numbers-only (e.g. 18-digit timestamp+random) or legacy format.
+const ID_FORMAT = /^([0-9]{8,24}|MS-[2-9A-HJKMNP-Z]{5}-[2-9A-HJKMNP-Z]{5})$/;
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const META_FIELDS = [
   'system_name',

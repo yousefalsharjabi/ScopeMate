@@ -184,6 +184,7 @@ class _SlideFormScreenState extends State<SlideFormScreen> {
                 controller: _imageId,
                 readOnly: true,
                 textDirection: TextDirection.ltr,
+                keyboardType: TextInputType.number,
                 decoration: fieldDecoration(
                   context,
                   'رقم الصورة (Image ID)',
@@ -198,7 +199,7 @@ class _SlideFormScreenState extends State<SlideFormScreen> {
                     },
                   ),
                 ).copyWith(
-                  helperText: 'يُنشأ تلقائيًا، وهو فريد ولا يمكن تغييره أو تكراره',
+                  helperText: 'رقم فريد مكوّن من أرقام فقط يُنشأ تلقائيًا ولا يتكرر',
                 ),
               ),
             ]),

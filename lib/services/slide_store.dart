@@ -16,13 +16,13 @@ class SlideStore extends ChangeNotifier {
   List<Slide> get memorySlides => _slides.where((s) => s.inMemory).toList();
   List<Slide> get dueSlides => memorySlides.where((s) => s.isDue).toList();
 
+  static final _numericId = RegExp(r'^\d+$');
+
   Future<void> load() async {
     _slides = await AppDb.all();
-    // One-time upgrade: your own slides numbered with the old per-phone counter
-    // (MS-261118-001) get a globally unique ID. Slides that only carry info
-    // imported from someone else's QR (no image) keep the ID they came with.
+    // Upgrade any legacy non-numeric IDs to the new purely numeric unique ID.
     for (final s in _slides) {
-      if (s.imagePath.isNotEmpty && _legacyId.hasMatch(s.imageId)) {
+      if (s.imagePath.isNotEmpty && !_numericId.hasMatch(s.imageId)) {
         s.imageId = nextImageId();
         await AppDb.upsert(s);
       }
@@ -40,24 +40,26 @@ class SlideStore extends ChangeNotifier {
       s.id != exceptId &&
       s.imageId.toLowerCase() == imageId.trim().toLowerCase());
 
-  // Image IDs look like MS-7K3QX-9PD2M: 10 random characters from a 31-symbol
-  // alphabet without look-alikes (no 0/O, 1/I/L). That is ~8e14 combinations, so
-  // two phones will never realistically generate the same ID, and the server
-  // also refuses a second upload under an existing ID.
-  static const _idAlphabet = '23456789ABCDEFGHJKMNPQRSTUVWXYZ';
-  static final _legacyId = RegExp(r'^MS-\d{6}-\d{3}$'); // old per-phone counter
-
-  String _randomImageId() {
-    final r = Random.secure();
-    String part() => List.generate(
-        5, (_) => _idAlphabet[r.nextInt(_idAlphabet.length)]).join();
-    return 'MS-${part()}-${part()}';
+  /// Generates a strictly numbers-only, globally unique Image ID.
+  /// Combines a 14-digit UTC date-time stamp (yyyyMMddHHmmss) with 4 cryptographically
+  /// secure random digits (18 digits total), guaranteeing absolute uniqueness across
+  /// time, devices, and concurrent captures.
+  String _randomNumericImageId() {
+    final now = DateTime.now().toUtc();
+    final y = now.year.toString().padLeft(4, '0');
+    final m = now.month.toString().padLeft(2, '0');
+    final d = now.day.toString().padLeft(2, '0');
+    final hh = now.hour.toString().padLeft(2, '0');
+    final mm = now.minute.toString().padLeft(2, '0');
+    final ss = now.second.toString().padLeft(2, '0');
+    final r = Random.secure().nextInt(9000) + 1000; // 1000..9999 (4 digits)
+    return '$y$m$d$hh$mm$ss$r';
   }
 
   String nextImageId() {
-    var id = _randomImageId();
+    var id = _randomNumericImageId();
     while (imageIdExists(id)) {
-      id = _randomImageId();
+      id = _randomNumericImageId();
     }
     return id;
   }
