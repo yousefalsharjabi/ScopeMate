@@ -60,16 +60,23 @@ class _CaptureScreenState extends State<CaptureScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final c = _controller;
-    if (state == AppLifecycleState.inactive) {
-      if (c != null) {
+    // Don't dispose on inactive because opening the gallery picker or system dialogs causes inactive.
+    // Only dispose if paused or detached, and only when not busy with an image picker or child screen.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (c != null && !_busy) {
         _controller = null;
         c.dispose();
         if (mounted) setState(() {});
       }
-    } else if (state == AppLifecycleState.resumed &&
-        _controller == null &&
-        !_busy) {
-      _init();
+    } else if (state == AppLifecycleState.resumed) {
+      if (_controller == null && !_busy) {
+        _init();
+      } else if (_controller != null &&
+          !_controller!.value.isStreamingImages &&
+          !_busy) {
+        _startStream();
+      }
     }
   }
 
@@ -83,7 +90,7 @@ class _CaptureScreenState extends State<CaptureScreen>
       );
       final c = CameraController(
         cam,
-        ResolutionPreset.veryHigh,
+        ResolutionPreset.high,
         enableAudio: false,
         imageFormatGroup: Platform.isAndroid
             ? ImageFormatGroup.yuv420
@@ -130,7 +137,7 @@ class _CaptureScreenState extends State<CaptureScreen>
 
   void _onFrame(CameraImage img) {
     final now = DateTime.now();
-    if (_busy || now.difference(_lastFrame).inMilliseconds < 200) return;
+    if (_busy || now.difference(_lastFrame).inMilliseconds < 300) return;
     _lastFrame = now;
 
     final s = ImageQuality.analyze(img);
@@ -198,14 +205,24 @@ class _CaptureScreenState extends State<CaptureScreen>
               .showSnackBar(const SnackBar(content: Text('تم حفظ الشريحة')));
         }
       }
-      await _startStream();
+      if (mounted) {
+        if (_controller == null) {
+          await _init();
+        } else {
+          await _startStream();
+        }
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text('فشل الالتقاط: $e')));
       }
       try {
-        await _startStream();
+        if (_controller == null) {
+          await _init();
+        } else {
+          await _startStream();
+        }
       } catch (_) {}
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -228,7 +245,13 @@ class _CaptureScreenState extends State<CaptureScreen>
         imageQuality: 95,
       );
       if (picked == null) {
-        await _startStream();
+        if (mounted) {
+          if (_controller == null) {
+            await _init();
+          } else {
+            await _startStream();
+          }
+        }
         return;
       }
 
@@ -243,14 +266,22 @@ class _CaptureScreenState extends State<CaptureScreen>
         ),
       );
       if (saved == true) {
-        _saved++;
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('تم حفظ الشريحة')),
           );
+          // Return to the library/home immediately so user sees their saved slide
+          Navigator.pop(context);
+          return;
         }
       }
-      await _startStream();
+      if (mounted) {
+        if (_controller == null) {
+          await _init();
+        } else {
+          await _startStream();
+        }
+      }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -258,7 +289,11 @@ class _CaptureScreenState extends State<CaptureScreen>
         );
       }
       try {
-        await _startStream();
+        if (_controller == null) {
+          await _init();
+        } else {
+          await _startStream();
+        }
       } catch (_) {}
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -20,7 +20,7 @@ class ImageQuality {
     final isBgra = img.format.group == ImageFormatGroup.bgra8888;
     final w = img.width;
     final h = img.height;
-    const step = 3;
+    const step = 5;
 
     final x0 = (w * 0.2).toInt() + step;
     final x1 = (w * 0.8).toInt() - step;
